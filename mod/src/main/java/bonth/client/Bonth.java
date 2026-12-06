@@ -16,7 +16,7 @@ import org.lwjgl.glfw.GLFW;
 public class Bonth implements ClientModInitializer {
     public static final String NAME = "Bonth Launcher";
     public static KeyBinding menuKey, zoomKey, lookKey, stopwatchKey, emoteKey;
-    private boolean sprinting, sneaking, bright, boxes;
+    private boolean sprinting, sneaking, bright, boxes, shiftDown;
     private int lastHurt;
     private double lastX, lastZ;
 
@@ -53,6 +53,13 @@ public class Bonth implements ClientModInitializer {
         Fx.tick(mc);
         while (emoteKey.wasPressed()) if (mc.currentScreen == null && mc.player != null) mc.setScreen(new EmoteScreen());
         while (menuKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new ModMenuScreen());
+        // Shift derecho tambien se lee directo del teclado (GLFW): funciona aunque otro mod o el control de teclas lo tape, y en el menu principal.
+        boolean shift = org.lwjgl.glfw.GLFW.glfwGetKey(mc.getWindow().getHandle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+        if (shift && !shiftDown) {
+            if (mc.currentScreen == null) mc.setScreen(new ModMenuScreen());
+            else if (mc.currentScreen instanceof BonthTitleScreen) mc.setScreen(new ModMenuScreen(mc.currentScreen));
+        }
+        shiftDown = shift;
         while (stopwatchKey.wasPressed()) Stats.stopwatchPress();
         if (mc.player == null) { bright = false; Stats.joinedAt = 0; Stats.combo = 0; FreeLook.stop(mc); return; }
         if (Stats.joinedAt == 0) Stats.joinedAt = System.currentTimeMillis();

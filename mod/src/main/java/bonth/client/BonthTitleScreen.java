@@ -38,20 +38,19 @@ public class BonthTitleScreen extends BScreen {
         // Logo
         Draw.logo(c, cx - 32, top, 64);
 
-        // Botones principales
-        int bw = 200, bx = cx - bw / 2, by = top + 76;
-        button(c, mx, my, bx, by, bw, 22, "Un jugador", 0xE0141420, () -> mc.setScreen(new SelectWorldScreen(this)));
-        button(c, mx, my, bx, by + 26, bw, 22, "Multijugador", 0xE0141420, () -> mc.setScreen(new MultiplayerScreen(this)));
-        button(c, mx, my, bx, by + 52, 98, 22, "Mods", Draw.alpha(Config.color(), 0xE0), () -> mc.setScreen(new ModMenuScreen(this)));
-        button(c, mx, my, bx + 102, by + 52, 98, 22, "Opciones", 0xE0141420, () -> mc.setScreen(new OptionsScreen(this, mc.options)));
+        // Botones principales (estilo Lunar: columna ancha, esquinas redondeadas)
+        int bw = 220, bx = cx - bw / 2, by = top + 76;
+        button(c, mx, my, bx, by, bw, 24, "Un jugador", 0xE0141420, () -> mc.setScreen(new SelectWorldScreen(this)));
+        button(c, mx, my, bx, by + 28, bw, 24, "Multijugador", 0xE0141420, () -> mc.setScreen(new MultiplayerScreen(this)));
+        button(c, mx, my, bx, by + 56, bw, 24, "Mods  (Shift derecho)", Draw.alpha(Config.color(), 0xE0), () -> mc.setScreen(new ModMenuScreen(this)));
+        button(c, mx, my, bx, by + 84, 108, 24, "Opciones", 0xE0141420, () -> mc.setScreen(new OptionsScreen(this, mc.options)));
+        button(c, mx, my, bx + 112, by + 84, 108, 24, "Salir", 0xE0141420, mc::scheduleStop);
 
         // Barra de iconos inferior
-        int iy = height - 40, ix = cx - 66;
+        int iy = height - 40, ix = cx - 42;
         icon(c, mx, my, ix, iy, Items.PLAYER_HEAD, "Cuentas", () -> mc.setScreen(new AccountScreen(this)));
         icon(c, mx, my, ix + 28, iy, Items.TOTEM_OF_UNDYING, "Amigos", () -> mc.setScreen(new FriendsScreen(this)));
         icon(c, mx, my, ix + 56, iy, Items.CRAFTING_TABLE, "Mods", () -> mc.setScreen(new ModMenuScreen(this)));
-        icon(c, mx, my, ix + 84, iy, Items.REPEATER, "Opciones", () -> mc.setScreen(new OptionsScreen(this, mc.options)));
-        icon(c, mx, my, ix + 112, iy, Items.BARRIER, "Salir", mc::scheduleStop);
 
         // Cuenta (arriba a la izquierda)
         String name = Accounts.current();
@@ -88,7 +87,7 @@ public class BonthTitleScreen extends BScreen {
         Draw.textShadow(c, "Bonth Launcher " + MinecraftClient.getInstance().getGameVersion() + " (v0.2.0)", 8, height - 14, 0xFFB0B0C0);
         String legal = "No afiliado con Mojang ni Microsoft.";
         Draw.textShadow(c, legal, width - Draw.width(legal) - 8, height - 14, 0xFF8A8AA0);
-        drawMessage(c, cx, by + 82);
+        drawMessage(c, cx, by + 116);
 
         // Entrada suave
         long ms = System.currentTimeMillis() - opened;
