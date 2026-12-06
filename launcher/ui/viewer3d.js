@@ -13,6 +13,26 @@
     B('LeftArm', [-8, 18, -2], [-4, 24, 2], SHIRT), B('LeftArm', [-8, 12, -2], [-4, 18, 2], SKIN),
     B('RightLeg', [0, 0, -2], [4, 12, 2], PANTS), B('LeftLeg', [-4, 0, -2], [0, 12, 2], PANTS)
   ];
+  // Muneco con la skin de la cuenta (UV estandar de 64x64; las skins viejas de 64x32 usan el brazo/pierna derechos en ambos lados).
+  let SK = null;
+  function skinMan(img, slim) {
+    const aw = slim ? 3 : 4, legacy = img.height < 64;
+    const mk = (part, b, tex, grow = 0) => ({ part, from: [b[0] - grow, b[1] - grow, b[2] - grow], to: [b[3] + grow, b[4] + grow, b[5] + grow], tex });
+    const T = (u, v, w, h, d) => ({ u, v, w, h, d });
+    const out = [
+      mk('Head', [-4, 24, -4, 4, 32, 4], T(0, 0, 8, 8, 8)), mk('Head', [-4, 24, -4, 4, 32, 4], T(32, 0, 8, 8, 8), 0.5),
+      mk('Body', [-4, 12, -2, 4, 24, 2], T(16, 16, 8, 12, 4)),
+      mk('RightArm', [4, 12, -2, 4 + aw, 24, 2], T(40, 16, aw, 12, 4)),
+      mk('LeftArm', [-4 - aw, 12, -2, -4, 24, 2], legacy ? T(40, 16, aw, 12, 4) : T(32, 48, aw, 12, 4)),
+      mk('RightLeg', [0, 0, -2, 4, 12, 2], T(0, 16, 4, 12, 4)),
+      mk('LeftLeg', [-4, 0, -2, 0, 12, 2], legacy ? T(0, 16, 4, 12, 4) : T(16, 48, 4, 12, 4))
+    ];
+    if (!legacy) out.push(mk('Body', [-4, 12, -2, 4, 24, 2], T(16, 32, 8, 12, 4), 0.25), mk('RightArm', [4, 12, -2, 4 + aw, 24, 2], T(40, 32, aw, 12, 4), 0.25),
+      mk('LeftArm', [-4 - aw, 12, -2, -4, 24, 2], T(48, 48, aw, 12, 4), 0.25), mk('RightLeg', [0, 0, -2, 4, 12, 2], T(0, 32, 4, 12, 4), 0.25), mk('LeftLeg', [-4, 0, -2, 0, 12, 2], T(0, 48, 4, 12, 4), 0.25));
+    return out;
+  }
+  // Rectangulo de textura de cada cara (mismo orden que FACES: frente, atras, -x, +x, arriba, abajo).
+  const texRect = (t, fi) => [[t.u + t.d, t.v + t.d, t.w, t.h], [t.u + 2 * t.d + t.w, t.v + t.d, t.w, t.h], [t.u + t.d + t.w, t.v + t.d, t.d, t.h], [t.u, t.v + t.d, t.d, t.h], [t.u + t.d, t.v, t.w, t.d], [t.u + t.d + t.w, t.v, t.w, t.d]][fi];
   const FACES = [
     { n: [0, 0, -1], v: b => [[b[0], b[1], b[2]], [b[3], b[1], b[2]], [b[3], b[4], b[2]], [b[0], b[4], b[2]]] },
     { n: [0, 0, 1], v: b => [[b[3], b[1], b[5]], [b[0], b[1], b[5]], [b[0], b[4], b[5]], [b[3], b[4], b[5]]] },
@@ -64,7 +84,7 @@
       const { c, g } = this, W = c.width, H = c.height;
       g.clearRect(0, 0, W, H);
       const pose = emotePose(this.emote, t) || {};
-      const boxes = [...(this.mannequin ? MAN : []), ...this.items.flatMap(i => i.cubes || [])];
+      const boxes = [...(this.mannequin ? (SK ? SK.man : MAN) : []), ...this.items.flatMap(i => i.cubes || [])];
       const k = H / this.focus.size, cam = 90, faces = [];
       const place = (v, part) => {
         const p = pose[part];
@@ -75,22 +95,33 @@
       const viewN = (n, part) => { const p = pose[part]; if (p) n = rz(ry(rx(n, -p[0] * D2R), -p[1] * D2R), p[2] * D2R); return rx(ry(n, this.yaw), this.pitch); };
       for (const b of boxes) {
         const bb = [Math.min(b.from[0], b.to[0]), Math.min(b.from[1], b.to[1]), Math.min(b.from[2], b.to[2]), Math.max(b.from[0], b.to[0]), Math.max(b.from[1], b.to[1]), Math.max(b.from[2], b.to[2])];
-        const col = hex(b.color);
-        for (const f of FACES) {
+        const col = hex(b.color || '#888888');
+        for (let fi = 0; fi < 6; fi++) {
+          const f = FACES[fi];
           const vs = f.v(bb).map(v => view(place(v, b.part)));
           const n = viewN(f.n, b.part);
           const cx = (vs[0][0] + vs[2][0]) / 2, cy = (vs[0][1] + vs[2][1]) / 2, cz = (vs[0][2] + vs[2][2]) / 2;
           if (n[0] * (0 - cx) + n[1] * (0 - cy) + n[2] * (-cam - cz) <= 0) continue; // cara que mira hacia otro lado
           const light = 0.5 + 0.5 * Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]);
-          faces.push({ vs, z: cz, fill: `rgb(${col.map(x => Math.round(x * light)).join(',')})` });
+          faces.push({ vs, z: cz, light, rect: b.tex && SK ? texRect(b.tex, fi) : null, fill: `rgb(${col.map(x => Math.round(x * light)).join(',')})` });
         }
       }
       faces.sort((a, b) => b.z - a.z);
       const proj = v => { const s = cam / (cam + v[2]); return [W / 2 - v[0] * k * s, H / 2 - v[1] * k * s]; };
       g.lineJoin = 'round'; g.lineWidth = 1;
       for (const f of faces) {
+        const P = f.vs.map(proj);
+        if (f.rect) {
+          const [sx, sy, sw, sh] = f.rect, tx = sx + sw, ty = sy + sh, dx = -sw, dy = -sh;
+          const a = (P[1][0] - P[0][0]) / dx, b2 = (P[1][1] - P[0][1]) / dx, c2 = (P[3][0] - P[0][0]) / dy, d = (P[3][1] - P[0][1]) / dy;
+          g.save(); g.setTransform(a, b2, c2, d, P[0][0] - a * tx - c2 * ty, P[0][1] - b2 * tx - d * ty);
+          g.imageSmoothingEnabled = false; g.drawImage(SK.img, sx, sy, sw, sh, sx, sy, sw, sh); g.restore();
+          g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
+          g.fillStyle = `rgba(0,0,0,${((1 - f.light) * 0.8).toFixed(3)})`; g.fill();
+          continue;
+        }
         g.beginPath();
-        f.vs.forEach((v, i) => { const [x, y] = proj(v); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+        P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
         g.closePath(); g.fillStyle = f.fill; g.fill(); g.strokeStyle = 'rgba(0,0,0,.28)'; g.stroke();
       }
       if (this.aura) {
@@ -118,5 +149,12 @@
     const url = cv.toDataURL(); cache.set(key, url); return url;
   }
 
+  // Carga la skin de la cuenta; los muñecos (y las miniaturas) pasan a usarla.
+  Viewer.setSkin = (dataUrl, slim) => new Promise(done => {
+    const img = new Image();
+    img.onload = () => { SK = { img, slim, man: skinMan(img, slim) }; cache.clear(); done(true); };
+    img.onerror = () => done(false);
+    img.src = dataUrl;
+  });
   window.Viewer = Viewer; window.thumb3d = thumb; window.PAL3D = PAL;
 })();

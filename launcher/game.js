@@ -27,8 +27,8 @@ const manifest = () => json('https://piston-meta.mojang.com/mc/game/version_mani
 // Versiones: las nuevas (26.x) se leen en vivo del manifiesto de Mojang, asi 26.3 y las que salgan despues aparecen solas.
 const F = ['fabric', 'vanilla'];
 const LEGACY = [
-  { id: '1.21.11', loaders: F }, { id: '1.21.10', loaders: F }, { id: '1.21.8', loaders: F }, { id: '1.21.5', loaders: F },
-  { id: '1.21.4', loaders: F }, { id: '1.21.1', loaders: F, bonth: true }, { id: '1.20.6', loaders: F }, { id: '1.20.4', loaders: F },
+  { id: '1.21.11', loaders: F }, { id: '1.21.10', loaders: F }, { id: '1.21.9', loaders: F }, { id: '1.21.8', loaders: F }, { id: '1.21.5', loaders: F },
+  { id: '1.21.4', loaders: F }, { id: '1.21.3', loaders: F }, { id: '1.21.1', loaders: F }, { id: '1.21', loaders: F }, { id: '1.20.6', loaders: F }, { id: '1.20.4', loaders: F },
   { id: '1.20.1', loaders: F }, { id: '1.19.4', loaders: F }, { id: '1.19.2', loaders: F }, { id: '1.18.2', loaders: F },
   { id: '1.17.1', loaders: F }, { id: '1.16.5', loaders: ['fabric', 'forge', 'vanilla'] }, { id: '1.12.2', loaders: ['forge', 'vanilla'] },
   { id: '1.8.9', loaders: ['forge', 'vanilla'] }, { id: '1.7.10', loaders: ['forge', 'vanilla'] }
@@ -112,7 +112,7 @@ function readMeta(dir) {
 }
 
 // Instala un mod de Modrinth y sus dependencias obligatorias.
-async function installMod(root, version, loader, id, seen = new Set()) {
+async function installMod(root, version, loader, id, seen = new Set(), dirLoader = loader) {
   if (loader === 'vanilla') throw new Error('Elige Fabric o Forge para usar mods');
   if (seen.has(id)) return;
   seen.add(id);
@@ -120,14 +120,14 @@ async function installMod(root, version, loader, id, seen = new Set()) {
   const list = await json(`https://api.modrinth.com/v2/project/${encodeURIComponent(id)}/version?${q}`);
   if (!list.length) throw new Error(`Ese mod no tiene version para ${version} ${loader}`);
   const file = list[0].files.find(f => f.primary) || list[0].files[0];
-  const target = path.join(instanceDir(root, version, loader), 'mods', path.basename(file.filename));
+  const target = path.join(instanceDir(root, version, dirLoader), 'mods', path.basename(file.filename));
   if (!fs.existsSync(target)) await download(file.url, target);
   const info = await json(`https://api.modrinth.com/v2/project/${encodeURIComponent(id)}`);
   const index = path.join(path.dirname(target), 'bonth-mods.json');
   const meta = readMeta(path.dirname(target));
   meta[path.basename(target)] = { title: info.title, icon: info.icon_url };
   fs.writeFileSync(index, JSON.stringify(meta));
-  for (const d of list[0].dependencies) if (d.dependency_type === 'required' && d.project_id) await installMod(root, version, loader, d.project_id, seen);
+  for (const d of list[0].dependencies) if (d.dependency_type === 'required' && d.project_id) await installMod(root, version, loader, d.project_id, seen, dirLoader);
 }
 
 const search = (version, loader, query) => json(`https://api.modrinth.com/v2/search?limit=20&query=${encodeURIComponent(query)}&facets=${encodeURIComponent(JSON.stringify([['project_type:mod'], [`categories:${loader}`], [`versions:${version}`]]))}`);
@@ -143,6 +143,11 @@ function setOption(dir, key, value) {
 async function play({ root, auth, accounts, settings, bundled, uploads, log, progress, ready, prepare, started, closed }) {
   const { version, loader, ram } = settings;
   const dir = instanceDir(root, version, loader);
+  // El Bonth Mod funciona en Vanilla y en Fabric: Vanilla arranca con Fabric por debajo (solo Bonth + Fabric API) pero conserva su propia carpeta de juego.
+  const wantBonth = !(settings.noBonth && settings.noBonth[version]);
+  const bonthJar = loader !== 'forge' && wantBonth ? modJar(bundled, version) : null;
+  const bonth = !!bonthJar;
+  const runLoader = loader === 'vanilla' && bonth ? 'fabric' : loader;
   fs.mkdirSync(path.join(dir, 'mods'), { recursive: true });
   progress('Preparando Java...', 4);
   const javaPath = await java(root, version, log);
@@ -154,24 +159,20 @@ async function play({ root, auth, accounts, settings, bundled, uploads, log, pro
     customArgs: ['-XX:+UnlockExperimentalVMOptions', '-XX:+UseG1GC', '-XX:G1NewSizePercent=20', '-XX:G1ReservePercent=20', '-XX:MaxGCPauseMillis=50'],
     overrides: { gameDirectory: dir }
   };
-  const bonthJar = loader === 'fabric' ? modJar(bundled, version) : null;
-  const bonth = !!bonthJar;
-  if (loader === 'fabric') {
+  if (runLoader === 'fabric') {
     log('Preparando Fabric...'); progress('Preparando Fabric...', 16);
     opts.version.custom = await fabricProfile(root, version);
   }
   if (loader === 'forge') { log('Preparando Forge...'); progress('Preparando Forge...', 16); opts.forge = await forgeInstaller(root, version); }
+  for (const f of fs.readdirSync(path.join(dir, 'mods'))) if (/^bonth-client.*\.jar$/.test(f)) fs.rmSync(path.join(dir, 'mods', f), { force: true });
   if (bonth) {
     progress('Instalando Bonth Mod...', 30);
-    fs.mkdirSync(path.join(dir, 'mods'), { recursive: true });
-    for (const f of fs.readdirSync(path.join(dir, 'mods'))) if (/^bonth-client.*\.jar$/.test(f)) fs.rmSync(path.join(dir, 'mods', f), { force: true });
     fs.copyFileSync(bonthJar, path.join(dir, 'mods', 'bonth-client.jar'));
-    await installMod(root, version, loader, 'fabric-api');
+    await installMod(root, version, 'fabric', 'fabric-api', new Set(), loader);
   }
   const accountsFile = path.join(dir, 'bonth-accounts.json');
   if (bonth) fs.writeFileSync(accountsFile, JSON.stringify({ accounts }));
   if (prepare) prepare(dir, bonth);
-  setOption(dir, 'fov', (settings.fov - 70) / 40);
   const client = new Client();
   client.on('progress', p => { log(`Descargando ${p.type}: ${p.task}/${p.total}`); if (p.total) progress(`Descargando ${p.type}...`, 40 + Math.min(48, (p.task / p.total) * 48)); });
   client.on('data', d => {

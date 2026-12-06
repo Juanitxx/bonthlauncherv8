@@ -1,10 +1,9 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
 const game = require('./game');
 const cosmetics = require('./cosmetics');
-const discord = require('./discord');
 const { spawn } = require('child_process');
 
 // Pone "Bonth Launcher <version>" en el titulo de la ventana del juego (Windows), sea cual sea la version de Minecraft.
@@ -28,26 +27,6 @@ const send = (channel, data) => win && !win.isDestroyed() && win.webContents.sen
 const readJson = (n, fallback) => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return fallback; } };
 const writeJson = (n, v) => fs.writeFileSync(file(n), JSON.stringify(v, null, 2));
 const read = () => readJson('settings.json', {});
-
-// ---- Overlay "Jugando Bonth Launcher": ventana transparente encima del juego, igual en TODAS las versiones ----
-let overlay = null, overlayInfo = null;
-function sendOverlay() { if (overlay && !overlay.isDestroyed() && overlayInfo) overlay.webContents.send('overlay', overlayInfo); }
-function showOverlay(info) {
-  const st = read();
-  if (st.overlay === false) return;
-  overlayInfo = { ...info, autoHide: !!st.overlayHide };
-  if (!overlay || overlay.isDestroyed()) {
-    const wa = screen.getPrimaryDisplay().workArea;
-    overlay = new BrowserWindow({ width: 340, height: 84, x: wa.x + 14, y: wa.y + 14, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, show: false,
-      webPreferences: { preload: path.join(__dirname, 'preload.js') } });
-    overlay.setAlwaysOnTop(true, 'screen-saver');
-    overlay.setIgnoreMouseEvents(true);
-    overlay.webContents.on('did-finish-load', sendOverlay);
-    overlay.loadFile(path.join('ui', 'overlay.html'));
-  } else sendOverlay();
-  overlay.showInactive();
-}
-function hideOverlay() { try { overlay && !overlay.isDestroyed() && overlay.close(); } catch {} overlay = null; overlayInfo = null; }
 
 // ---- Cuentas de Microsoft (varias a la vez) ----
 // accounts.json guarda { active, list: [{ uuid, name, refresh }] }; el token de refresco va cifrado con el sistema.
@@ -103,7 +82,6 @@ function signIn() {
 function handle(name, fn) { ipcMain.handle(name, (_e, ...a) => fn(...a)); }
 
 // ---- Amigos (lista local + presencia opcional por servidor propio) ----
-const LOADER_NAMES = { fabric: 'Fabric', forge: 'Forge', vanilla: 'Vanilla' };
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const friends = () => readJson('friends.json', { list: [] }).list;
 const saveFriends = list => writeJson('friends.json', { list });
@@ -221,8 +199,8 @@ async function pickFiles(filters, many) {
   return r.canceled ? [] : r.filePaths;
 }
 
-handle('load', async () => ({ settings: read(), versions: await game.versions(), bonthVersion: game.BONTH_VERSION, appVersion: app.getVersion() }));
-handle('save', s => { writeJson('settings.json', s); discord.configure(s.discordId); });
+handle('load', async () => ({ settings: read(), versions: (await game.versions()).map(v => ({ ...v, bonth: !!game.modJar(bundled(), v.id) })), bonthVersion: game.BONTH_VERSION, appVersion: app.getVersion() }));
+handle('save', s => { writeJson('settings.json', s); });
 handle('accounts', () => publicAccounts());
 handle('restore', async () => { if (store.active) await ensure(store.active); return publicAccounts(); });
 handle('addAccount', async () => { remember(await auth.exchange(await signIn()), true); pushFriends().catch(() => {}); return publicAccounts(); });
@@ -234,29 +212,23 @@ handle('removeAccount', uuid => {
 });
 handle('play', async settings => {
   emoteList(); // deja cargados los emotes propios para el script
-  const hasCos = Object.values(settings.equipped || {}).some(Boolean) || (settings.emotes || []).length > 0;
-  if (settings.loader === 'vanilla' && hasCos && game.modJar(bundled(), settings.version)) {
-    settings = { ...settings, loader: 'fabric' };
-    send('log', 'Tienes cosmeticos o emotes: se usa Fabric con el Bonth Mod en lugar de Vanilla.');
-  }
   if (!store.active) throw new Error('Primero agrega una cuenta (arriba a la derecha)');
   if (busy) throw new Error('El juego ya esta abierto o iniciando');
   busy = true;
   try {
     const current = await ensure(store.active);
     const accounts = await gameAccounts();
-    discord.playing(settings.version, settings.loader);
     send('progress', { label: 'Preparando...', pct: 2 });
     await game.play({
       root: root(), auth: current, accounts, settings, bundled: bundled(), uploads: uploads(),
       log: m => send('log', m),
       progress: (label, pct) => send('progress', { label, pct }),
-      ready: () => { send('game-ready'); if (overlayInfo) { overlayInfo.state = 'playing'; sendOverlay(); } },
+      ready: () => send('game-ready'),
       started: pid => titleWindow(pid, `Bonth Launcher ${settings.version}`),
-      prepare: dir => { writeLook(dir, settings); showOverlay({ version: settings.version, loader: LOADER_NAMES[settings.loader] || settings.loader, since: Date.now(), state: 'loading' }); watchGame(dir); writeGameFiles(); pushFriends().catch(() => {}); },
-      closed: c => { busy = false; hideOverlay(); stopTitler(); unwatchGame(); discord.menu(); send('log', `Juego cerrado (${c})`); send('game-closed'); }
+      prepare: dir => { writeLook(dir, settings); watchGame(dir); writeGameFiles(); pushFriends().catch(() => {}); },
+      closed: c => { busy = false; stopTitler(); unwatchGame(); send('log', `Juego cerrado (${c})`); send('game-closed'); }
     });
-  } catch (e) { busy = false; hideOverlay(); unwatchGame(); discord.menu(); send('game-closed'); throw e; }
+  } catch (e) { busy = false; unwatchGame(); send('game-closed'); throw e; }
 });
 handle('search', (v, l, q) => game.search(v, l, q));
 handle('install', (v, l, id) => game.installMod(root(), v, l, id));
@@ -316,6 +288,24 @@ handle('friends', async () => { await syncPresence(); return friendView(); });
 handle('cloudStatus', () => cloudInfo);
 handle('addFriend', async name => { addFriend(name); await pushFriends(); return friendView(); });
 handle('removeFriend', async name => { removeFriend(name); await pushFriends(); return friendView(); });
+
+// ---- Skin de la cuenta activa (para las vistas previas 3D) ----
+const skinCache = new Map();
+async function skinOf(uuid, name) {
+  if (skinCache.has(uuid)) return skinCache.get(uuid);
+  const cacheFile = file(`skin-${uuid}.json`);
+  let out = null;
+  try {
+    const prof = await (await fetch(`https://sessionserver.mojang.com/session/minecraft/profile/${uuid}`)).json();
+    const tex = JSON.parse(Buffer.from(prof.properties.find(p => p.name === 'textures').value, 'base64').toString('utf8')).textures.SKIN;
+    const png = Buffer.from(await (await fetch(tex.url)).arrayBuffer());
+    out = { data: `data:image/png;base64,${png.toString('base64')}`, slim: !!(tex.metadata && tex.metadata.model === 'slim') };
+    fs.writeFileSync(cacheFile, JSON.stringify(out));
+  } catch { out = readJson(`skin-${uuid}.json`, null); }
+  if (out) skinCache.set(uuid, out);
+  return out;
+}
+handle('skin', async () => { const uuid = store.active; return uuid ? skinOf(uuid) : null; });
 handle('news', () => newsItems());
 handle('pickNewsImage', async () => {
   const [f] = await pickFiles([{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]);
@@ -330,7 +320,6 @@ handle('addNews', item => {
   saveNews(items.slice(0, 24)); return newsItems();
 });
 handle('removeNews', id => { saveNews(newsItems().filter(n => n.id !== id)); return newsItems(); });
-handle('discordStatus', () => discord.status());
 
 ipcMain.on('win', (_e, action) => {
   if (!win) return;
@@ -349,7 +338,6 @@ app.whenReady().then(() => {
   win.on('maximize', () => send('maximized', true));
   win.on('unmaximize', () => send('maximized', false));
   win.loadFile(path.join('ui', 'index.html'));
-  discord.start(read().discordId); discord.menu();
   win.webContents.once('did-finish-load', () => pushFriends().catch(() => {}));
 });
-app.on('window-all-closed', () => { hideOverlay(); stopTitler(); discord.stop(); app.quit(); });
+app.on('window-all-closed', () => { stopTitler(); app.quit(); });

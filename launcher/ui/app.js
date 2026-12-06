@@ -12,12 +12,12 @@ const ICONS = {
   min: '<path d="M5 12h14"/>', max: '<rect x="5" y="5" width="14" height="14" rx="1"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>'
 };
 const icon = n => { const sp = document.createElement('span'); sp.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[n]}</svg>`; return sp.firstChild; };
-const TABS = [['launchpad', 'rocket', 'Inicio'], ['versions', 'gamepad', 'Versiones'], ['mods', 'puzzle', 'Mods'], ['cosmetics', 'gift', 'Cosméticos'], ['emotes', 'run', 'Emotes'], ['friends', 'users', 'Amigos'], ['gap'], ['settings', 'settings', 'Ajustes']];
-const DEFAULTS = { version: '1.21.1', loader: 'fabric', ram: 4, fov: 90, equipped: {}, emotes: [], profiles: [], accent: '#e0261b', volume: 0.5, ambient: false, snow: true, discordId: '', presenceUrl: '', overlay: true, overlayHide: false };
+const TABS = [['launchpad', 'rocket'], ['versions', 'gamepad'], ['mods', 'puzzle'], ['cosmetics', 'gift'], ['emotes', 'run'], ['friends', 'users'], ['gap'], ['settings', 'settings']];
+const DEFAULTS = { version: '1.21.1', loader: 'fabric', ram: 4, equipped: {}, emotes: [], profiles: [], noBonth: {}, accent: '#e0261b', volume: 0.5, ambient: false, loadMusic: false, snow: true };
 const ACCENTS = ['#e0261b', '#2fd072', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#22d3ee'];
 
 let s, all = [], bonthVersion = '1.21.1', logged = false, acc = { active: null, list: [] }, closet = null, slot = 'hat', modTab = 'installed', loaderFilter = 'all', friendsData = { presence: false, list: [] };
-let emoteList = [], cosViewer, emoViewer, setTab = 'game', newsImage = '', loadTimer = 0;
+let emoteList = [], cosViewer, emoViewer, setTab = 'game', newsImage = '', loadTimer = 0, modSel = null, skinKey = '';
 
 function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k !== null && k !== undefined && k !== false)); return e; }
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t.timer); t.timer = setTimeout(() => t.style.display = 'none', 5000); }
@@ -44,18 +44,35 @@ function startFx() {
   })(performance.now());
 }
 
-// ---------- Versiones ----------
-const ERAS = { 21: ['Tricky Trials', 18, 'Cámaras de prueba, mazas y el Crafter.'], 20: ['Trails & Tales', 140, 'Arqueología, camellos y el sniffer.'], 19: ['The Wild Update', 160, 'Manglares, Warden y el Deep Dark.'],
-  18: ['Caves & Cliffs II', 270, 'Mundo más alto y profundo.'], 17: ['Caves & Cliffs I', 285, 'Ajolotes, cobre y amatistas.'], 16: ['Nether Update', 355, 'Piglins, netherita y bastiones.'],
-  15: ['Buzzy Bees', 45, 'Abejas y miel.'], 14: ['Village & Pillage', 30, 'Aldeas renovadas.'], 13: ['Update Aquatic', 195, 'Océanos y delfines.'], 12: ['World of Color', 330, 'Terracota y loros.'],
-  8: ['Combate clásico', 215, 'La favorita del PvP.'], 7: ['Clásica', 25, 'Una era mítica del juego.'] };
-function era(id) {
-  const m = /^1\.(\d+)/.exec(id);
-  if (!m) return { name: 'Nueva generación', hue: 205, info: 'Las versiones más nuevas, leídas en vivo desde Mojang.' };
-  const e = ERAS[+m[1]] || ['Minecraft', 200, 'Versión de Minecraft Java.'];
-  return { name: e[0], hue: e[1], info: e[2] };
+// ---------- Versiones (agrupadas: 26.x, 1.21.x, 1.20.x...) ----------
+// Cada grupo lleva su propio emblema dibujado a mano (formas originales inspiradas en el tema de cada actualizacion).
+const ERAS = { 21: ['Tricky Trials', 18], 20: ['Trails & Tales', 340], 19: ['The Wild Update', 160], 18: ['Caves & Cliffs II', 270], 17: ['Caves & Cliffs I', 285],
+  16: ['Nether Update', 355], 15: ['Buzzy Bees', 45], 14: ['Village & Pillage', 30], 13: ['Update Aquatic', 195], 12: ['World of Color', 330], 8: ['Combat', 215], 7: ['Classic', 25] };
+const EMBLEM = {
+  new: '<path d="M32 5l7 20 20 7-20 7-7 20-7-20-20-7 20-7z"/>',
+  21: '<rect x="13" y="13" width="38" height="38" rx="7"/><circle cx="32" cy="28" r="6"/><path d="M32 34v11M32 40h5"/>',
+  20: '<g>' + [0, 72, 144, 216, 288].map(r => `<ellipse cx="32" cy="17" rx="8" ry="12" transform="rotate(${r} 32 32)"/>`).join('') + '</g><circle cx="32" cy="32" r="4"/>',
+  19: '<path d="M32 6c11 8 15 19 0 27-15-8-11-19 0-27z"/><path d="M32 33v23M32 44l-11 9M32 44l11 9"/>',
+  18: '<path d="M4 54L24 18l10 16 8-10 18 30z"/><path d="M24 18l-6 10 6-3 5 6"/>',
+  17: '<path d="M32 5l13 17-7 34H26l-7-34z"/><path d="M19 22h26M26 56l6-51 6 51"/>',
+  16: '<path d="M32 5c4 11 15 15 15 29a15 15 0 0 1-30 0c0-9 5-11 7-18 3 4 5 6 8-11z"/>',
+  15: '<path d="M32 5l21 12v26L32 55 11 43V17z"/><path d="M32 21l11 6v12l-11 6-11-6V27z"/>',
+  14: '<path d="M6 32L32 9l26 23M15 27v27h34V27"/><rect x="27" y="37" width="10" height="17"/>',
+  13: '<path d="M3 34c9-11 13-11 22 0s13 11 22 0 12-9 14-4M3 50c9-11 13-11 22 0s13 11 22 0 12-9 14-4M20 20c4-10 14-12 22-4"/>',
+  12: '<path d="M17 15h30l-4 40H21z"/><path d="M14 15h36M20 30h24"/>',
+  8: '<path d="M10 10l32 32M54 10L22 42M8 56l9-9M56 56l-9-9"/>',
+  7: '<path d="M32 5l23 13v28L32 59 9 46V18z"/><path d="M32 31v28M32 31L9 18M32 31l23-13"/>'
+};
+const groupOf = id => { const m = /^1\.(\d+)/.exec(id); if (m) return `1.${m[1]}.x`; const n = /^(\d+)\./.exec(id); return n ? `${n[1]}.x` : id; };
+function eraOf(group) {
+  const m = /^1\.(\d+)\.x$/.exec(group);
+  if (!m) return { key: 'new', name: t('ver.newGen'), hue: 205, info: t('ver.newGenInfo') };
+  const n = +m[1], e = ERAS[n] || ['Minecraft', 200];
+  return { key: EMBLEM[n] ? n : (n <= 7 ? 7 : n < 12 ? 8 : 12), name: e[0], hue: e[1], info: ERAS[n] ? t('era.' + n) : t('ver.default') };
 }
+const emblem = (key, size = 64) => `<svg class="emblem" width="${size}" height="${size}" viewBox="0 0 64 64">${EMBLEM[key] || EMBLEM[7]}</svg>`;
 const art = (hue, big) => `linear-gradient(${big ? 140 : 160}deg,hsl(${hue} 72% 46%),hsl(${(hue + 40) % 360} 60% 16%))`;
+const useBonth = () => !(s.noBonth || {})[s.version];
 
 function curVersion() { return all.find(v => v.id === s.version) || all[0]; }
 function setVersion(id, loader) {
@@ -65,37 +82,50 @@ function setVersion(id, loader) {
 }
 function paintVersions() {
   const q = $('#verSearch').value.trim().toLowerCase();
-  $('#loaderFilter').replaceChildren(...['all', 'fabric', 'forge', 'vanilla'].map(l => el('button', { className: 'chipBtn' + (loaderFilter === l ? ' on' : ''), textContent: l === 'all' ? 'Todos' : NAMES[l], onclick: () => { loaderFilter = l; paintVersions(); } })));
-  const list = all.filter(v => (!q || v.id.includes(q)) && (loaderFilter === 'all' || v.loaders.includes(loaderFilter)));
-  $('#verGrid').replaceChildren(...list.map(v => {
-    const e = era(v.id), a = el('div', { className: 'art' }, v.bonth ? el('em', { textContent: 'BONTH MOD' }) : null, el('small', { textContent: 'MINECRAFT' }), el('b', { textContent: v.id }));
+  $('#loaderFilter').replaceChildren(...['all', 'fabric', 'forge', 'vanilla'].map(l => el('button', { className: 'chipBtn' + (loaderFilter === l ? ' on' : ''), textContent: l === 'all' ? t('ver.all') : NAMES[l], onclick: () => { loaderFilter = l; paintVersions(); } })));
+  const groups = new Map();
+  for (const v of all) {
+    if ((q && !v.id.includes(q)) || (loaderFilter !== 'all' && !v.loaders.includes(loaderFilter))) continue;
+    const g = groupOf(v.id); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(v);
+  }
+  const cur = groupOf(s.version);
+  $('#verGrid').replaceChildren(...[...groups].map(([g, list]) => {
+    const e = eraOf(g), anyBonth = list.some(v => v.bonth);
+    const a = el('div', { className: 'art' }, anyBonth ? el('em', { textContent: t('ver.bonthMod') }) : null);
+    a.insertAdjacentHTML('beforeend', emblem(e.key, 72)); a.append(el('small', { textContent: 'MINECRAFT' }), el('b', { textContent: g }));
     a.style.background = art(e.hue);
-    return el('button', { className: 'verCard' + (v.id === s.version ? ' on' : ''), onclick: () => setVersion(v.id) }, a, el('div', { className: 'cap' }, el('span', { textContent: v.bonth ? `Bonth ${v.id}` : e.name }), el('span', { textContent: '▶' })));
+    return el('button', { className: 'verCard' + (g === cur ? ' on' : ''), onclick: () => setVersion(g === cur ? s.version : (list.find(v => v.id === s.version) || list[0]).id) }, a,
+      el('div', { className: 'cap' }, el('span', { textContent: e.name }), el('small', { textContent: t('ver.versionsIn', list.length) })));
   }));
-  const v = curVersion(), e = era(v.id);
-  $('#verCover').style.background = art(e.hue, true); $('#verCover').textContent = `Minecraft ${v.id}`;
-  $('#verName').textContent = e.name; $('#verInfo').textContent = e.info + (v.bonth ? ' Incluye el Bonth Mod (menú con Shift derecho).' : '');
-  $('#verSel').textContent = v.id;
+  const v = curVersion(), g = groupOf(v.id), e = eraOf(g);
+  const cover = $('#verCover'); cover.style.background = art(e.hue, true); cover.innerHTML = emblem(e.key, 84) + `<b>${g}</b>`;
+  $('#verName').textContent = e.name; $('#verInfo').textContent = e.info + (v.bonth ? ' ' + t('ver.bonthInfo') : '');
+  $('#verSel').replaceChildren(...all.filter(x => groupOf(x.id) === g).map(x => el('option', { value: x.id, textContent: x.id + (x.bonth ? '  ★' : ''), selected: x.id === v.id })));
+  $('#verSel').onchange = e2 => setVersion(e2.target.value);
   $('#loaders').replaceChildren(...v.loaders.map(l => el('button', { className: 'chipBtn' + (s.loader === l ? ' on' : ''), textContent: NAMES[l], onclick: () => { s.loader = l; save(); paint(); paintVersions(); } })));
+  $('#bonthRow').hidden = !v.bonth || s.loader === 'forge';
+  $('#bonthToggle').checked = useBonth();
+  $('#bonthToggle').onchange = e2 => { s.noBonth = s.noBonth || {}; if (e2.target.checked) delete s.noBonth[s.version]; else s.noBonth[s.version] = true; save(); paint(); };
+  $('#bonthNote').textContent = v.bonth ? '' : t('ver.noBonth');
   const forge = v.loaders.includes('forge') && s.loader === 'forge';
   $('#forgeExtra').hidden = !forge;
-  $('#forgeExtra').replaceChildren(...(forge ? [el('button', { className: 'soft', textContent: 'Forge + OptiFine (.jar)', onclick: run(async () => { if (await api.optifine(v.id)) toast('OptiFine añadido'); }) }), el('button', { className: 'soft', textContent: 'Descargar OptiFine', onclick: run(() => api.optifineWeb()) })] : []));
+  $('#forgeExtra').replaceChildren(...(forge ? [el('button', { className: 'soft', textContent: t('mods.forgeOf'), onclick: run(async () => { if (await api.optifine(v.id)) toast(t('mods.ofAdded')); }) }), el('button', { className: 'soft', textContent: t('mods.getOf'), onclick: run(() => api.optifineWeb()) })] : []));
   $('#profiles').replaceChildren(...(s.profiles.length ? s.profiles.map(p => el('div', { className: 'profileRow' },
     el('button', { className: 'soft', textContent: `${p.name} · ${p.version} ${NAMES[p.loader]}`, onclick: () => setVersion(p.version, p.loader) }),
-    el('button', { className: 'x', textContent: '✕', onclick: () => { s.profiles = s.profiles.filter(x => x.id !== p.id); save(); paintVersions(); } }))) : [el('p', { className: 'muted', textContent: 'Aún no tienes perfiles.' })]));
+    el('button', { className: 'x', textContent: '✕', onclick: () => { s.profiles = s.profiles.filter(x => x.id !== p.id); save(); paintVersions(); } }))) : [el('p', { className: 'muted', textContent: t('ver.noProfiles') })]));
 }
 
 // ---------- Inicio ----------
 function paint() {
   const cur = acc.list.find(a => a.uuid === acc.active), h = new Date().getHours();
-  $('#greet').textContent = `${h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'}${cur ? ', ' + cur.name : ''}`;
+  $('#greet').textContent = `${t(h < 12 ? 'greet.morning' : h < 19 ? 'greet.afternoon' : 'greet.evening')}${cur ? ', ' + cur.name : ''}`;
   $('#playSub').textContent = `Minecraft ${s.version} · ${NAMES[s.loader]}`;
-  const v = curVersion();
-  $('#heroSub').textContent = v && v.bonth && s.loader === 'fabric' ? 'Con Bonth Mod: menú propio, HUD y mods dentro del juego.' : 'Cuentas, amigos, Discord, aviso de juego, cosméticos y emotes funcionan en esta versión.';
+  const v = curVersion(), has = v && v.bonth && s.loader !== 'forge';
+  $('#heroSub').textContent = t(has ? (useBonth() ? 'hero.mod' : 'hero.off') : 'hero.plain');
 }
 async function paintNews() {
   const items = await api.news();
-  const add = el('div', { className: 'news add', textContent: '+ Añadir novedad o banner', onclick: () => openNews() });
+  const add = el('div', { className: 'news add', textContent: t('news.addFull'), onclick: () => openNews() });
   $('#newsGrid').replaceChildren(add, ...items.map(n => {
     const c = el('div', { className: 'news', onclick: () => n.link && api.openExternal(n.link) }, el('b', { textContent: n.title }), n.text ? el('small', { textContent: n.text }) : null,
       el('button', { className: 'del', textContent: '✕', onclick: run(async e => { e.stopPropagation(); await api.removeNews(n.id); paintNews(); }) }));
@@ -103,7 +133,7 @@ async function paintNews() {
     return c;
   }));
 }
-function openNews() { newsImage = ''; $('#nTitle').value = $('#nText').value = $('#nLink').value = ''; $('#nImageName').textContent = 'Sin imagen'; $('#newsBox').showModal(); }
+function openNews() { newsImage = ''; $('#nTitle').value = $('#nText').value = $('#nLink').value = ''; $('#nImageName').textContent = t('news.noImg'); $('#newsBox').showModal(); }
 
 // ---------- Amigos ----------
 function headImg(name, cls = 'head') {
@@ -112,18 +142,18 @@ function headImg(name, cls = 'head') {
   return i;
 }
 function renderFriends(box, full) {
-  const input = el('input', { placeholder: 'Nombre de Minecraft', maxLength: 16 });
+  const input = el('input', { placeholder: t('fr.ph'), maxLength: 16 });
   const add = run(async () => { friendsData = await api.addFriend(input.value); input.value = ''; renderAllFriends(); });
   input.onkeydown = e => { if (e.key === 'Enter') add(); };
   const online = friendsData.list.filter(f => f.online).length;
   box.replaceChildren(
-    el('div', { className: 'friendHead' }, el('h3', { textContent: 'Amigos' }), el('span', { className: 'muted', textContent: friendsData.presence ? `${online} en línea` : `${friendsData.list.length} guardados` })),
+    el('div', { className: 'friendHead' }, el('h3', { textContent: t('fr.title') }), el('span', { className: 'muted', textContent: friendsData.presence ? t('fr.online', online) : t('fr.saved', friendsData.list.length) })),
     ...(friendsData.list.length ? friendsData.list.map(f => el('div', { className: 'friendRow' + (f.online ? ' online' : '') }, headImg(f.name), el('div', { className: 'info' }, el('b', { textContent: f.name }),
-      el('small', { textContent: f.online ? (f.playing ? `Jugando ${f.playing === true ? '' : f.playing}`.trim() : 'En el launcher') : (friendsData.presence ? 'Desconectado' : 'Sin servidor de presencia') })),
-      el('div', { className: 'dot' }), el('button', { className: 'x', title: 'Quitar', textContent: '✕', onclick: run(async () => { friendsData = await api.removeFriend(f.name); renderAllFriends(); }) })))
-      : [el('p', { className: 'muted', textContent: 'Agrega a tu primer amigo con su nombre de Minecraft.' })]),
-    el('div', { className: 'addRow' }, input, el('button', { className: 'primary', textContent: 'Añadir', onclick: add })),
-    friendsData.presence ? null : el('p', { className: 'note', textContent: full ? 'Para ver quién está en línea, pon la dirección de tu servidor de presencia en Ajustes > Amigos (explicado en LEEME.md).' : 'Para ver quién está en línea configura el servidor en Ajustes > Amigos.' }));
+      el('small', { textContent: f.online ? (f.playing ? t('fr.playing', f.playing === true ? '' : f.playing).trim() : t('fr.inLauncher')) : (friendsData.presence ? t('fr.offline') : t('fr.noServer')) })),
+      el('div', { className: 'dot' }), el('button', { className: 'x', title: t('fr.remove'), textContent: '✕', onclick: run(async () => { friendsData = await api.removeFriend(f.name); renderAllFriends(); }) })))
+      : [el('p', { className: 'muted', textContent: t('fr.none') })]),
+    el('div', { className: 'addRow' }, input, el('button', { className: 'primary', textContent: t('fr.add'), onclick: add })),
+    friendsData.presence ? null : el('p', { className: 'note', textContent: t('fr.note') }));
 }
 function renderAllFriends() { renderFriends($('#friendsSide')); renderFriends($('#friendsPage'), true); }
 
@@ -131,44 +161,62 @@ function renderAllFriends() { renderFriends($('#friendsSide')); renderFriends($(
 function paintAccounts(data) {
   acc = data; const cur = acc.list.find(a => a.uuid === acc.active); logged = !!cur;
   const b = $('#acctBtn'); b.className = 'chip' + (cur ? '' : ' login');
-  b.replaceChildren(...(cur ? [headImg(cur.name), el('b', { textContent: cur.name }), el('span', { textContent: '▾' })] : [el('span', { textContent: 'Agregar cuenta' })]));
+  b.replaceChildren(...(cur ? [headImg(cur.name), el('b', { textContent: cur.name }), el('span', { textContent: '▾' })] : [el('span', { textContent: t('acct.add') })]));
   $('#acctMenu').replaceChildren(
     ...acc.list.map(a => el('div', { className: 'acctRow' + (a.uuid === acc.active ? ' on' : '') },
-      el('button', { className: 'acctPick', onclick: run(async () => { paintAccounts(await api.switchAccount(a.uuid)); $('#acctMenu').hidden = true; toast(`Cuenta: ${a.name}`); }) }, headImg(a.name), el('b', { textContent: a.name }), el('small', { textContent: a.uuid === acc.active ? 'En uso' : '' })),
-      el('button', { className: 'x', title: 'Quitar cuenta', textContent: '✕', onclick: run(async () => paintAccounts(await api.removeAccount(a.uuid))) }))),
-    el('button', { className: 'soft', textContent: '+ Agregar cuenta de Microsoft', onclick: run(addAccount) }));
+      el('button', { className: 'acctPick', onclick: run(async () => { paintAccounts(await api.switchAccount(a.uuid)); $('#acctMenu').hidden = true; toast(t('acct.now', a.name)); }) }, headImg(a.name), el('b', { textContent: a.name }), el('small', { textContent: a.uuid === acc.active ? t('acct.inUse') : '' })),
+      el('button', { className: 'x', title: t('acct.remove'), textContent: '✕', onclick: run(async () => paintAccounts(await api.removeAccount(a.uuid))) }))),
+    el('button', { className: 'soft', textContent: t('acct.addMs'), onclick: run(addAccount) }));
   paint(); if ($('#settings').classList.contains('on') && setTab === 'accounts') paintSettings();
+  refreshSkin();
 }
-async function addAccount() { $('#acctMenu').hidden = true; paintAccounts(await api.addAccount()); toast(`Sesión iniciada: ${acc.list.find(a => a.uuid === acc.active).name}`); }
+async function addAccount() { $('#acctMenu').hidden = true; paintAccounts(await api.addAccount()); toast(t('acct.signed', acc.list.find(a => a.uuid === acc.active).name)); }
 
-// ---------- Mods ----------
+// ---------- Skin de la cuenta en las vistas previas ----------
+async function refreshSkin() {
+  if (!acc.active || skinKey === acc.active) return;
+  skinKey = acc.active;
+  try { const sk = await api.skin(); if (sk) { await Viewer.setSkin(sk.data, sk.slim); if (cosViewer) showWardrobe(); } } catch {}
+}
+
+// ---------- Mods (por version) ----------
 function modRow(ic, title, text, off, ...buttons) {
   const img = ic && ic.startsWith('https://cdn.modrinth.com/') ? el('img', { src: ic, className: 'icon', alt: '' }) : el('div', { className: 'icon', textContent: title[0].toUpperCase() });
   return el('div', { className: 'modRow' + (off ? ' off' : '') }, img, el('div', { className: 'info' }, el('b', { textContent: title }), el('small', { textContent: text })), ...buttons);
 }
+function modTarget() {
+  const modable = all.filter(v => v.loaders.some(l => l !== 'vanilla'));
+  if (!modSel || !modable.some(v => v.id === modSel.version)) {
+    const v = modable.find(x => x.id === s.version) || modable[0];
+    modSel = { version: v.id, loader: s.loader !== 'vanilla' && v.loaders.includes(s.loader) ? s.loader : v.loaders.find(l => l !== 'vanilla') };
+  }
+  return modable;
+}
 async function paintMods() {
-  $('#modsFor').textContent = s.loader === 'vanilla' ? 'Elige Fabric o Forge para usar mods.' : `Para Minecraft ${s.version} con ${NAMES[s.loader]}.`;
+  const modable = modTarget(), v = modable.find(x => x.id === modSel.version);
+  $('#modVer').replaceChildren(...modable.map(x => el('option', { value: x.id, textContent: x.id, selected: x.id === modSel.version })));
+  $('#modVer').onchange = e => { const n = modable.find(x => x.id === e.target.value); modSel = { version: n.id, loader: n.loaders.includes(modSel.loader) ? modSel.loader : n.loaders.find(l => l !== 'vanilla') }; run(paintMods)(); };
+  $('#modLoaders').replaceChildren(...v.loaders.filter(l => l !== 'vanilla').map(l => el('button', { className: 'chipBtn' + (modSel.loader === l ? ' on' : ''), textContent: NAMES[l], onclick: () => { modSel.loader = l; run(paintMods)(); } })));
+  $('#modsFor').textContent = t('mods.for', modSel.version, NAMES[modSel.loader]);
   $('#tabInstalled').className = 'chipBtn' + (modTab === 'installed' ? ' on' : ''); $('#tabExplore').className = 'chipBtn' + (modTab === 'explore' ? ' on' : '');
-  if (s.loader === 'vanilla') return $('#modList').replaceChildren();
   if (modTab === 'installed') {
-    const list = await api.mods(s.version, s.loader);
+    const list = await api.mods(modSel.version, modSel.loader);
     $('#modList').replaceChildren(...(list.length ? list.map(m => modRow(m.icon, m.title || m.file, m.file, !m.enabled,
-      el('button', { className: 'soft', textContent: m.enabled ? 'Desactivar' : 'Activar', onclick: run(async () => { await api.toggleMod(s.version, s.loader, m.file); paintMods(); }) }),
-      el('button', { className: 'soft', textContent: 'Quitar', onclick: run(async () => { await api.removeMod(s.version, s.loader, m.file); paintMods(); }) }))) : [el('p', { className: 'muted', textContent: 'No hay mods instalados. Usa "Explorar" para buscar en Modrinth.' })]));
+      el('button', { className: 'soft', textContent: m.enabled ? t('mods.disable') : t('mods.enable'), onclick: run(async () => { await api.toggleMod(modSel.version, modSel.loader, m.file); paintMods(); }) }),
+      el('button', { className: 'soft', textContent: t('mods.remove'), onclick: run(async () => { await api.removeMod(modSel.version, modSel.loader, m.file); paintMods(); }) }))) : [el('p', { className: 'muted', textContent: t('mods.none') })]));
   } else await findMods();
 }
 async function findMods() {
-  const r = await api.search(s.version, s.loader, $('#query').value);
+  const r = await api.search(modSel.version, modSel.loader, $('#query').value);
   $('#modList').replaceChildren(...(r.hits.length ? r.hits.map(h => modRow(h.icon_url, h.title, h.description, false,
-    el('button', { className: 'primary', textContent: 'Instalar', onclick: run(async () => { toast(`Instalando ${h.title}...`); await api.install(s.version, s.loader, h.project_id); toast(`${h.title} instalado`); }) }))) : [el('p', { className: 'muted', textContent: 'Sin resultados' })]));
+    el('button', { className: 'primary', textContent: t('mods.install'), onclick: run(async () => { toast(t('mods.installing', h.title)); await api.install(modSel.version, modSel.loader, h.project_id); toast(t('mods.installedOk', h.title)); }) }))) : [el('p', { className: 'muted', textContent: t('mods.noResults') })]));
 }
 
-// ---------- Cosmeticos y emotes (3D) ----------
+// ---------- Cosmeticos y emotes (3D, con tu skin) ----------
 const wornItems = () => Object.values(s.equipped).filter(Boolean).map(id => closet.items.find(i => i.id === id)).filter(Boolean);
 function refreshLook() {
   const items = wornItems(), aura = items.find(i => i.particle);
   cosViewer.set({ items, aura: aura ? aura.color : null });
-  $('#cosState') && ($('#cosState').textContent = items.length);
 }
 function showWardrobe() {
   $('#slots').replaceChildren(...Object.entries(closet.slots).map(([id, name]) => el('button', { textContent: name, className: 'chipBtn' + (id === slot ? ' on' : ''), onclick: () => { slot = id; showWardrobe(); } })));
@@ -177,77 +225,78 @@ function showWardrobe() {
     const on = s.equipped[slot] === i.id;
     const view = (i.cubes && i.cubes.length) || i.particle ? el('img', { src: thumb3d(i), alt: i.name }) : el('div', { className: 'ico', textContent: '📦' });
     return el('div', { className: 'itemCard' + (on ? ' worn' : '') }, view, el('span', { textContent: i.name }),
-      el('button', { textContent: on ? 'Equipado ✓' : 'Equipar', className: on ? 'primary' : 'soft', onclick: () => { if (on) delete s.equipped[slot]; else s.equipped[slot] = i.id; save(); showWardrobe(); refreshLook(); } }),
-      i.own ? el('button', { className: 'x', textContent: 'Borrar', onclick: run(async () => { if (on) delete s.equipped[slot]; save(); closet = await api.removeOwn('item', i.id); showWardrobe(); }) }) : null);
+      el('button', { textContent: on ? t('cos.equipped') : t('cos.equip'), className: on ? 'primary' : 'soft', onclick: () => { if (on) delete s.equipped[slot]; else s.equipped[slot] = i.id; save(); showWardrobe(); refreshLook(); } }),
+      i.own ? el('button', { className: 'x', textContent: t('delete'), onclick: run(async () => { if (on) delete s.equipped[slot]; save(); closet = await api.removeOwn('item', i.id); showWardrobe(); }) }) : null);
   }));
   refreshLook();
 }
 async function paintCosmetics() {
-  closet = await api.wardrobe();
+  closet = await api.wardrobe(); await refreshSkin();
   if (!cosViewer) { cosViewer = new Viewer($('#cosCanvas'), { interactive: true, focus: { cy: 20, size: 58 } }); cosViewer.start(); }
   showWardrobe();
 }
 async function paintEmotes() {
-  emoteList = await api.emotes();
+  emoteList = await api.emotes(); await refreshSkin();
   if (!emoViewer) { emoViewer = new Viewer($('#emoCanvas'), { interactive: true, auto: false, yaw: 0.45, focus: { cy: 20, size: 58 } }); emoViewer.start(); }
   s.emotes = s.emotes.filter(id => emoteList.some(e => e.id === id));
-  $('#wheelCount').textContent = `Rueda: ${s.emotes.length}/8`;
+  $('#wheelCount').textContent = t('emo.wheel', s.emotes.length);
   $('#emoGrid').replaceChildren(...emoteList.map(e => {
     const on = s.emotes.includes(e.id);
     return el('div', { className: 'itemCard' + (on ? ' worn' : '') }, el('div', { className: 'ico', textContent: '🕺' }), el('b', { textContent: e.name }),
-      el('button', { className: 'soft', textContent: '▶ Vista previa', onclick: () => { emoViewer.set({ emote: e }); $('#emoName').textContent = e.name; } }),
-      el('button', { className: on ? 'primary' : 'soft', textContent: on ? 'En la rueda ✓' : 'Añadir a la rueda', onclick: run(async () => {
-        if (on) s.emotes = s.emotes.filter(x => x !== e.id); else if (s.emotes.length >= 8) throw new Error('La rueda admite 8 emotes'); else s.emotes.push(e.id);
+      el('button', { className: 'soft', textContent: t('emo.preview'), onclick: () => { emoViewer.set({ emote: e }); $('#emoName').textContent = e.name; } }),
+      el('button', { className: on ? 'primary' : 'soft', textContent: on ? t('emo.in') : t('emo.add'), onclick: run(async () => {
+        if (on) s.emotes = s.emotes.filter(x => x !== e.id); else if (s.emotes.length >= 8) throw new Error(t('emo.full')); else s.emotes.push(e.id);
         save(); await paintEmotes(); }) }),
-      e.custom ? el('button', { className: 'x', textContent: 'Borrar', onclick: run(async () => { s.emotes = s.emotes.filter(x => x !== e.id); save(); await api.removeOwn('emote', e.id); await paintEmotes(); }) }) : null);
+      e.custom ? el('button', { className: 'x', textContent: t('delete'), onclick: run(async () => { s.emotes = s.emotes.filter(x => x !== e.id); save(); await api.removeOwn('emote', e.id); await paintEmotes(); }) }) : null);
   }));
 }
 
 // ---------- Ajustes ----------
-const SET_TABS = [['game', 'Juego'], ['accounts', 'Cuentas'], ['discord', 'Discord'], ['friends', 'Amigos'], ['look', 'Apariencia'], ['about', 'Acerca de']];
+const SET_TABS = ['game', 'accounts', 'friends', 'look', 'about'];
 function card(...kids) { return el('div', { className: 'setCard' }, ...kids); }
 function slider(label, key, min, max, fmt = v => v) {
   const val = el('b', { textContent: fmt(s[key]) }), inp = el('input', { type: 'range', min, max, step: key === 'volume' ? 0.05 : 1, value: s[key] });
-  inp.oninput = () => { s[key] = +inp.value; val.textContent = fmt(s[key]); save(); if (key === 'volume') applyVolume(); if (key === 'fov') paint(); };
+  inp.oninput = () => { s[key] = +inp.value; val.textContent = fmt(s[key]); save(); if (key === 'volume') applyVolume(); };
   return el('label', {}, el('span', {}, `${label}: `, val), inp);
 }
 function check(label, key, after) { const c = el('input', { type: 'checkbox', checked: !!s[key] }); c.onchange = () => { s[key] = c.checked; save(); after && after(); }; return el('label', { className: 'inline' }, c, ' ', label); }
 async function paintSettings() {
-  $('#setTabs').replaceChildren(...SET_TABS.map(([id, name]) => el('button', { className: id === setTab ? 'on' : '', textContent: name, onclick: () => { setTab = id; paintSettings(); } })));
+  $('#setTabs').replaceChildren(...SET_TABS.map(id => el('button', { className: id === setTab ? 'on' : '', textContent: t('set.' + id), onclick: () => { setTab = id; paintSettings(); } })));
   const body = [];
-  if (setTab === 'game') body.push(card(slider('Memoria RAM', 'ram', 2, 12, v => v + ' GB'), slider('FOV', 'fov', 30, 110)));
-  if (setTab === 'accounts') body.push(card(el('h3', { textContent: 'Cuentas de Microsoft' }),
-    ...acc.list.map(a => el('div', { className: 'friendRow' + (a.uuid === acc.active ? ' online' : '') }, headImg(a.name), el('div', { className: 'info' }, el('b', { textContent: a.name }), el('small', { textContent: a.uuid === acc.active ? 'En uso' : 'Guardada' })),
-      a.uuid === acc.active ? null : el('button', { className: 'soft', textContent: 'Usar', onclick: run(async () => paintAccounts(await api.switchAccount(a.uuid))) }), el('button', { className: 'x', textContent: '✕', onclick: run(async () => paintAccounts(await api.removeAccount(a.uuid))) }))),
-    el('button', { className: 'primary', textContent: '+ Agregar cuenta de Microsoft', onclick: run(addAccount) }),
-    el('p', { className: 'help', innerHTML: 'Dentro del juego (1.21.1 Fabric con Bonth Mod) también puedes agregar y cambiar cuentas desde el menú principal; el login se abre en esta ventana del launcher.' })));
-  if (setTab === 'discord') {
-    const st = await api.discordStatus(), input = el('input', { placeholder: 'Application ID de Discord (solo números)', value: s.discordId || '' });
-    input.onchange = () => { s.discordId = input.value.trim(); save(); toast('Guardado. Si Discord está abierto, se conecta en unos segundos.'); setTimeout(paintSettings, 1500); };
-    body.push(card(el('h3', { textContent: 'Discord: "Jugando Bonth Launcher"' }), input,
-      el('p', { className: st.connected ? '' : 'muted', textContent: st.connected ? '● Conectado a Discord' : st.configured ? '○ Esperando a Discord (ábrelo)' : '○ Sin configurar' }),
-      el('p', { className: 'help', innerHTML: '1. Abre <b>discord.com/developers/applications</b> → <b>New Application</b>.<br>2. Ponle de nombre exactamente <b>Bonth Launcher</b> (ese nombre es el que verán tus amigos).<br>3. Copia el <b>Application ID</b> y pégalo arriba.<br>4. (Opcional) En <b>Rich Presence → Art Assets</b> sube una imagen llamada <b>logo</b>.<br>Discord de escritorio debe estar abierto.' })));
-  }
+  if (setTab === 'game') body.push(card(slider(t('set.ram'), 'ram', 2, 12, v => v + ' GB')));
+  if (setTab === 'accounts') body.push(card(el('h3', { textContent: t('set.msAccounts') }),
+    ...acc.list.map(a => el('div', { className: 'friendRow' + (a.uuid === acc.active ? ' online' : '') }, headImg(a.name), el('div', { className: 'info' }, el('b', { textContent: a.name }), el('small', { textContent: a.uuid === acc.active ? t('acct.inUse') : t('acct.saved') })),
+      a.uuid === acc.active ? null : el('button', { className: 'soft', textContent: t('acct.use'), onclick: run(async () => paintAccounts(await api.switchAccount(a.uuid))) }), el('button', { className: 'x', textContent: '✕', onclick: run(async () => paintAccounts(await api.removeAccount(a.uuid))) }))),
+    el('button', { className: 'primary', textContent: t('acct.addMs'), onclick: run(addAccount) }),
+    el('p', { className: 'help', textContent: t('set.msHelp') })));
   if (setTab === 'friends') {
-    const st = el('p', { className: 'help', textContent: 'Comprobando…' });
-    api.cloudStatus().then(c => { st.textContent = !c.server ? 'Este launcher no trae servidor configurado: la lista de amigos funciona, pero sin estado en línea ni cosméticos compartidos.' : c.error ? 'Sin conexión con el servidor de Bonth (' + c.error + ').' : 'Conectado al servidor de Bonth con tu cuenta de Minecraft verificada.' + (c.owner ? ' Eres owner: tus modelos y emotes propios se publican para todos.' : ''); });
-    body.push(card(el('h3', { textContent: 'Servidor de Bonth' }), st,
-      el('p', { className: 'help', textContent: 'Tu identidad se comprueba con Mojang. Nadie puede hacerse pasar por ti ni subir contenido: solo el owner publica modelos y emotes nuevos.' })));
+    const st = el('p', { className: 'help', textContent: t('set.checking') });
+    api.cloudStatus().then(c => { st.textContent = !c.server ? t('set.srvNone') : c.error ? t('set.srvErr', c.error) : t('set.srvOk') + (c.owner ? t('set.srvOwner') : ''); });
+    body.push(card(el('h3', { textContent: t('set.server') }), st, el('p', { className: 'help', textContent: t('set.srvHelp') })));
   }
-  if (setTab === 'look') body.push(card(el('h3', { textContent: 'Color principal' }),
-    el('div', { className: 'swatches' }, ...ACCENTS.map(c => { const b = el('button', { className: 'sw' + (s.accent === c ? ' on' : ''), onclick: () => { s.accent = c; save(); applyAccent(); paintSettings(); } }); b.style.background = c; return b; })),
-    check('Nieve en el fondo', 'snow'), check('Mostrar "Jugando Bonth Launcher" encima del juego', 'overlay'), check('Ocultar ese aviso a los 20 segundos', 'overlayHide'), slider('Volumen de la música', 'volume', 0, 1, v => Math.round(v * 100) + '%'), check('Música ambiental en el launcher', 'ambient', () => applyAmbient())));
-  if (setTab === 'about') body.push(card(el('h3', { textContent: 'Bonth Launcher' }), el('p', { className: 'muted', textContent: `Versión ${$('#appVer').textContent.replace('v', '')}` }), el('p', { className: 'help', textContent: 'No afiliado con Mojang ni Microsoft.' })));
+  if (setTab === 'look') {
+    const lang = el('select', {}, ...I18N.LANGS.map(([c, n]) => el('option', { value: c, textContent: n, selected: c === I18N.lang })));
+    lang.onchange = async () => { I18N.set(lang.value); await api.save(s); location.reload(); };
+    body.push(card(el('label', {}, el('span', { textContent: t('set.language') }), lang), el('h3', { textContent: t('set.color') }),
+      el('div', { className: 'swatches' }, ...ACCENTS.map(c => { const b = el('button', { className: 'sw' + (s.accent === c ? ' on' : ''), onclick: () => { s.accent = c; save(); applyAccent(); paintSettings(); } }); b.style.background = c; return b; })),
+      check(t('set.snow'), 'snow'), check(t('set.loadMusic'), 'loadMusic'), check(t('set.ambient'), 'ambient', () => applyAmbient()), slider(t('set.volume'), 'volume', 0, 1, v => Math.round(v * 100) + '%')));
+  }
+  if (setTab === 'about') body.push(card(el('h3', { textContent: 'Bonth Launcher' }), el('p', { className: 'muted', textContent: t('set.version', $('#appVer').textContent.replace('v', '')) }), el('p', { className: 'help', textContent: t('set.aboutText') })));
   $('#setBody').replaceChildren(...body);
 }
 
-// ---------- Musica y pantalla de carga ----------
+// ---------- Musica y pantalla de carga (la musica de carga viene apagada) ----------
 const audio = () => $('#music');
 function applyVolume() { audio().volume = Math.max(0, Math.min(1, s.volume)); }
 function applyAmbient() { applyVolume(); $('#musicBtn').className = 'ibtn' + (s.ambient && s.volume > 0 ? ' on' : ''); if (s.ambient && s.volume > 0) audio().play().catch(() => {}); else if ($('#loading').hidden) audio().pause(); save(); }
-function showLoading() { $('#loading').hidden = false; $('#loadBar').style.width = '2%'; $('#loadLabel').textContent = 'Preparando...'; applyVolume(); if (s.volume > 0) audio().play().catch(() => {}); clearTimeout(loadTimer); loadTimer = setTimeout(hideLoading, 150000); }
+function showLoading() { $('#loading').hidden = false; $('#loadBar').style.width = '2%'; $('#loadLabel').textContent = t('load.preparing'); applyVolume(); if (s.loadMusic && s.volume > 0) audio().play().catch(() => {}); clearTimeout(loadTimer); loadTimer = setTimeout(hideLoading, 150000); }
 function hideLoading() { clearTimeout(loadTimer); $('#loading').hidden = true; if (!(s.ambient && s.volume > 0)) audio().pause(); }
-function applyAccent() { document.documentElement.style.setProperty('--a', s.accent); }
+function applyAccent() {
+  const hex = /^#[0-9a-f]{6}$/i.test(s.accent || '') ? s.accent : DEFAULTS.accent; s.accent = hex;
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), root = document.documentElement.style;
+  root.setProperty('--a', hex); root.setProperty('--a2', `rgb(${Math.round(r * .7)},${Math.round(g * .7)},${Math.round(b * .7)})`);
+  root.setProperty('--ag', `rgba(${r},${g},${b},.55)`);
+}
 
 // ---------- Navegacion ----------
 function go(tab) {
@@ -261,7 +310,7 @@ function go(tab) {
   if (tab === 'launchpad') run(paintNews)();
 }
 const play = run(async () => {
-  if (!logged) throw new Error('Primero agrega una cuenta de Microsoft (arriba a la derecha).');
+  if (!logged) throw new Error(t('acct.needLogin'));
   showLoading();
   try { await api.play(s); } catch (e) { hideLoading(); throw e; }
 });
@@ -270,39 +319,41 @@ async function init() {
   const data = await api.load();
   all = data.versions; bonthVersion = data.bonthVersion;
   s = { ...DEFAULTS, ...data.settings };
-  s.equipped ||= {}; s.emotes ||= []; s.profiles ||= [];
-  if (!all.some(v => v.id === s.version && v.loaders.includes(s.loader))) { s.version = bonthVersion; s.loader = 'fabric'; }
+  s.equipped ||= {}; s.emotes ||= []; s.profiles ||= []; s.noBonth ||= {};
+  if (!all.some(v => v.id === s.version && v.loaders.includes(s.loader))) { const b = all.find(v => v.bonth) || all[0]; s.version = b.id; s.loader = b.loaders.includes('fabric') ? 'fabric' : b.loaders[0]; }
+  applyI18n();
   $('#appVer').textContent = 'v' + data.appVersion;
   applyAccent(); applyVolume(); startFx();
 
   $('#musicBtn').replaceChildren(icon('music')); $('#musicBtn').onclick = () => { s.ambient = !s.ambient; applyAmbient(); };
   document.querySelectorAll('.winctl button').forEach(b => { b.replaceChildren(icon(b.dataset.win)); b.onclick = () => api.win(b.dataset.win); });
-  $('#rail').replaceChildren(...TABS.map(([id, ic, label]) => { if (id === 'gap') return el('div', { className: 'gap' }); const b = el('button', { title: label, onclick: () => go(id) }, icon(ic)); b.dataset.tab = id; return b; }));
+  $('#rail').replaceChildren(...TABS.map(([id, ic]) => { if (id === 'gap') return el('div', { className: 'gap' }); const b = el('button', { title: t('tab.' + id), onclick: () => go(id) }, icon(ic)); b.dataset.tab = id; return b; }));
   document.querySelector('#rail button').classList.add('on');
 
   $('#play').onclick = play; $('#verPlay').onclick = play;
   $('#changeVersion').onclick = () => go('versions');
   $('#verSearch').oninput = paintVersions;
-  $('#newProfile').onclick = () => { $('#pName').value = ''; $('#pInfo').textContent = `Se guardará Minecraft ${s.version} con ${NAMES[s.loader]}.`; $('#profileBox').showModal(); };
+  $('#newProfile').onclick = () => { $('#pName').value = ''; $('#pInfo').textContent = t('ver.profileInfo', s.version, NAMES[s.loader]); $('#profileBox').showModal(); };
   $('#pCancel').onclick = () => $('#profileBox').close();
-  $('#pSave').onclick = () => { const name = $('#pName').value.trim() || `Perfil ${s.profiles.length + 1}`; s.profiles.push({ id: Date.now().toString(36), name, version: s.version, loader: s.loader }); save(); $('#profileBox').close(); paintVersions(); };
+  $('#pSave').onclick = () => { const name = $('#pName').value.trim() || t('ver.profileDefault', s.profiles.length + 1); s.profiles.push({ id: Date.now().toString(36), name, version: s.version, loader: s.loader }); save(); $('#profileBox').close(); paintVersions(); };
 
   $('#tabInstalled').onclick = () => { modTab = 'installed'; run(paintMods)(); }; $('#tabExplore').onclick = () => { modTab = 'explore'; run(paintMods)(); };
   $('#search').onclick = () => { modTab = 'explore'; run(paintMods)(); };
   $('#query').onkeydown = e => { if (e.key === 'Enter') { modTab = 'explore'; run(paintMods)(); } };
-  $('#add').onclick = run(async () => { await api.addMods(s.version, s.loader); modTab = 'installed'; await paintMods(); });
-  $('#folder').onclick = run(() => api.openMods(s.version, s.loader));
+  $('#add').onclick = run(async () => { await api.addMods(modSel.version, modSel.loader); modTab = 'installed'; await paintMods(); });
+  $('#folder').onclick = run(() => api.openMods(modSel.version, modSel.loader));
 
   $('#upload').onclick = run(async () => { closet = await api.upload(slot); showWardrobe(); });
   $('#unequip').onclick = () => { delete s.equipped[slot]; save(); showWardrobe(); };
   $('#cosFolder').onclick = run(() => api.openCosFolder());
-  $('#importEmote').onclick = run(async () => { await api.importEmote(); await paintEmotes(); toast('Emote importado'); });
+  $('#importEmote').onclick = run(async () => { await api.importEmote(); await paintEmotes(); toast(t('emo.imported')); });
   $('#cosClear').onclick = () => { s.equipped = {}; save(); showWardrobe(); };
   $('#cosSpin').onclick = () => { cosViewer.auto = !cosViewer.auto; };
 
-  $('#nImage').onclick = run(async () => { const img = await api.pickNewsImage(); if (img) { newsImage = img; $('#nImageName').textContent = 'Imagen lista ✓'; } });
+  $('#newsAdd').onclick = () => openNews();
+  $('#nImage').onclick = run(async () => { const img = await api.pickNewsImage(); if (img) { newsImage = img; $('#nImageName').textContent = t('news.imgOk'); } });
   $('#nCancel').onclick = () => $('#newsBox').close();
-  $('#nSave').onclick = run(async () => { if (!$('#nTitle').value.trim()) throw new Error('Pon un título'); await api.addNews({ title: $('#nTitle').value.trim(), text: $('#nText').value.trim(), link: $('#nLink').value.trim(), image: newsImage }); $('#newsBox').close(); paintNews(); });
+  $('#nSave').onclick = run(async () => { if (!$('#nTitle').value.trim()) throw new Error(t('news.needTitle')); await api.addNews({ title: $('#nTitle').value.trim(), text: $('#nText').value.trim(), link: $('#nLink').value.trim(), image: newsImage }); $('#newsBox').close(); paintNews(); });
 
   $('#acctBtn').onclick = run(async () => { if (!logged) await addAccount(); else $('#acctMenu').hidden = !$('#acctMenu').hidden; });
   document.addEventListener('click', e => { if (!e.target.closest('#account')) $('#acctMenu').hidden = true; });
@@ -310,7 +361,7 @@ async function init() {
 
   api.on('log', m => console.log(m));
   api.on('progress', ({ label, pct }) => { $('#loadLabel').textContent = label; $('#loadBar').style.width = Math.max(2, Math.min(100, pct)) + '%'; });
-  api.on('game-ready', () => { $('#loadBar').style.width = '100%'; $('#loadLabel').textContent = '¡Listo!'; setTimeout(hideLoading, 1200); });
+  api.on('game-ready', () => { $('#loadBar').style.width = '100%'; $('#loadLabel').textContent = t('load.ready'); setTimeout(hideLoading, 1200); });
   api.on('game-closed', hideLoading);
   api.on('friends', d => { friendsData = d; renderAllFriends(); });
   api.on('accounts', d => paintAccounts(d));
