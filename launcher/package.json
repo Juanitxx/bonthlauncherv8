@@ -27,6 +27,8 @@
       "game.js",
       "discord.js",
       "cosmetics.js",
+      "cloud.js",
+      "server-url.js",
       "textures.json",
       "ui/**"
     ],
